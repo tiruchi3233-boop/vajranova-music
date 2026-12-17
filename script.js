@@ -20,3 +20,11 @@ navItems.forEach((btn) => {
     btn.classList.add("active");
   });
 });
+// कैटेगरी फ़िल्टर बटन (All, Music, Podcasts, Audiobooks)
+const filterPills = document.querySelectorAll(".filter-pill");
+filterPills.forEach((pill) => {
+  pill.addEventListener("click", () => {
+    filterPills.forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+  });
+});
