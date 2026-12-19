@@ -163,3 +163,80 @@ seekBar.addEventListener("input", () => {
 
 // पेज खुलते ही गाने लोड करें
 loadAudiusTrending();
+// --- Search टैब और Audius Search API ---
+const searchView = document.getElementById("searchView");
+const searchInput = document.getElementById("searchInput");
+const searchBtn = document.getElementById("searchBtn");
+const searchResults = document.getElementById("searchResults");
+const filterBar = document.querySelector(".filter-bar");
+
+// Home और Search के बीच स्विच करना
+navItems.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tab = btn.dataset.tab;
+    if (tab === "search") {
+      if (filterBar) filterBar.style.display = "none";
+      if (quickGrid) quickGrid.style.display = "none";
+      if (searchView) searchView.style.display = "block";
+      if (searchInput) searchInput.focus();
+    } else if (tab === "home") {
+      if (filterBar) filterBar.style.display = "flex";
+      if (quickGrid) quickGrid.style.display = "grid";
+      if (searchView) searchView.style.display = "none";
+    }
+  });
+});
+
+// Audius पर गाना खोजना
+async function searchAudius() {
+  const query = searchInput.value.trim();
+  if (!query) return;
+
+  searchResults.innerHTML = `<p class="search-hint">"${query}" खोजा जा रहा है...</p>`;
+
+  try {
+    const res = await fetch(
+      `${audiusHost}/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=vajranova_music&limit=12`
+    );
+    const json = await res.json();
+
+    const foundTracks = (json.data || []).map((t) => ({
+      title: t.title,
+      artist: t.user?.name || "Unknown Artist",
+      cover: t.artwork?.["480x480"] || t.artwork?.["150x150"] || "logo.png",
+      src: `${audiusHost}/v1/tracks/${t.id}/stream?app_name=vajranova_music`
+    }));
+
+    if (foundTracks.length === 0) {
+      searchResults.innerHTML = `<p class="search-hint">कोई गाना नहीं मिला। दूसरा नाम लिखें।</p>`;
+      return;
+    }
+
+    searchResults.innerHTML = "";
+    foundTracks.forEach((t, idx) => {
+      const item = document.createElement("div");
+      item.className = "search-item";
+      item.innerHTML = `
+        <img src="${t.cover}" alt="${t.title}" loading="lazy" />
+        <div class="search-item-info">
+          <div class="search-item-title">${t.title}</div>
+          <div class="search-item-artist">${t.artist}</div>
+        </div>
+      `;
+      item.addEventListener("click", () => {
+        tracks = foundTracks;
+        loadAndPlay(idx);
+      });
+      searchResults.appendChild(item);
+    });
+  } catch (err) {
+    console.error("Search Error:", err);
+    searchResults.innerHTML = `<p class="search-hint">खोजने में दिक़्क़त आई, दोबारा कोशिश करें।</p>`;
+  }
+}
+
+searchBtn.addEventListener("click", searchAudius);
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") searchAudius();
+});
+
