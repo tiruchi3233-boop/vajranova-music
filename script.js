@@ -28,3 +28,138 @@ filterPills.forEach((pill) => {
     pill.classList.add("active");
   });
 });
+// --- Audius Free Audio-Only API + Mini Player ---
+const audio = document.getElementById("audioPlayer");
+const playPauseBtn = document.getElementById("playPauseBtn");
+const prevBtn = document.getElementById("prevBtn");
+const nextBtn = document.getElementById("nextBtn");
+const miniTitle = document.getElementById("miniTitle");
+const miniArtist = document.getElementById("miniArtist");
+const miniCover = document.getElementById("miniCover");
+const seekBar = document.getElementById("seekBar");
+const quickGrid = document.getElementById("quickGrid");
+
+let audiusHost = "https://discoveryprovider.audius.co";
+let tracks = [];
+let currentTrack = 0;
+
+// Audius से ट्रेंडिंग गाने लाना
+async function loadAudiusTrending() {
+  try {
+    miniArtist.textContent = "गाने लोड हो रहे हैं...";
+
+    const hostRes = await fetch("https://api.audius.co");
+    const hostData = await hostRes.json();
+    if (hostData.data && hostData.data.length > 0) {
+      audiusHost = hostData.data[0];
+    }
+
+    const res = await fetch(`${audiusHost}/v1/tracks/trending?app_name=vajranova_music&limit=10`);
+    const json = await res.json();
+
+    tracks = (json.data || []).map((t) => ({
+      title: t.title,
+      artist: t.user?.name || "Unknown Artist",
+      cover: t.artwork?.["480x480"] || t.artwork?.["150x150"] || "logo.png",
+      src: `${audiusHost}/v1/tracks/${t.id}/stream?app_name=vajranova_music`
+    }));
+
+    if (tracks.length === 0) {
+      miniArtist.textContent = "कोई ट्रैक नहीं मिला";
+      return;
+    }
+
+    renderQuickCards();
+    miniTitle.textContent = tracks[0].title;
+    miniArtist.textContent = tracks[0].artist;
+    miniCover.src = tracks[0].cover;
+  } catch (err) {
+    console.error("Audius Error:", err);
+    miniArtist.textContent = "गाने लोड नहीं हो पाए";
+  }
+}
+
+// 2-कॉलम कार्ड्स में गाने दिखाना
+function renderQuickCards() {
+  if (!quickGrid) return;
+  quickGrid.innerHTML = "";
+  tracks.slice(0, 6).forEach((t, idx) => {
+    const card = document.createElement("div");
+    card.className = "quick-card";
+    card.innerHTML = `
+      <img src="${t.cover}" alt="${t.title}" loading="lazy" />
+      <span>${t.title}</span>
+    `;
+    card.addEventListener("click", () => loadAndPlay(idx));
+    quickGrid.appendChild(card);
+  });
+}
+
+// गाना चलाना
+function loadAndPlay(index) {
+  if (!tracks[index]) return;
+  currentTrack = index;
+  const t = tracks[currentTrack];
+
+  miniTitle.textContent = t.title;
+  miniArtist.textContent = t.artist;
+  miniCover.src = t.cover;
+  audio.src = t.src;
+
+  audio.play()
+    .then(() => {
+      playPauseBtn.textContent = "⏸";
+    })
+    .catch(() => {
+      playPauseBtn.textContent = "▶";
+      miniArtist.textContent = "Play बटन दबाकर चलाएँ";
+    });
+}
+
+// Play / Pause
+playPauseBtn.addEventListener("click", () => {
+  if (tracks.length === 0) return;
+  if (!audio.src) {
+    loadAndPlay(currentTrack);
+    return;
+  }
+  if (audio.paused) {
+    audio.play();
+    playPauseBtn.textContent = "⏸";
+  } else {
+    audio.pause();
+    playPauseBtn.textContent = "▶";
+  }
+});
+
+// Next / Previous
+nextBtn.addEventListener("click", () => {
+  if (tracks.length === 0) return;
+  loadAndPlay((currentTrack + 1) % tracks.length);
+});
+
+prevBtn.addEventListener("click", () => {
+  if (tracks.length === 0) return;
+  loadAndPlay((currentTrack - 1 + tracks.length) % tracks.length);
+});
+
+// गाना खत्म होने पर अगला गाना अपने आप चले
+audio.addEventListener("ended", () => {
+  if (tracks.length > 0) loadAndPlay((currentTrack + 1) % tracks.length);
+});
+
+// Seek Bar अपडेट
+audio.addEventListener("timeupdate", () => {
+  if (audio.duration) {
+    seekBar.value = (audio.currentTime / audio.duration) * 100;
+  }
+});
+
+seekBar.addEventListener("input", () => {
+  if (audio.duration) {
+    audio.currentTime = (seekBar.value / 100) * audio.duration;
+  }
+});
+
+// पेज खुलते ही गाने लोड करें
+loadAudiusTrending();
