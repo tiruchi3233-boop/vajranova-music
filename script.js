@@ -239,4 +239,121 @@ searchBtn.addEventListener("click", searchAudius);
 searchInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") searchAudius();
 });
+// --- Shorts टैब: iTunes 30-Second Preview API ---
+const shortsView = document.getElementById("shortsView");
+const shortsFeed = document.getElementById("shortsFeed");
+const shortsAudio = new Audio();
+let activeShortBtn = null;
+let shortsLoaded = false;
+
+// Shorts के सभी ऑडियो रोकने का फ़ंक्शन
+function stopShortsAudio() {
+  shortsAudio.pause();
+  if (activeShortBtn) {
+    activeShortBtn.textContent = "▶";
+    activeShortBtn = null;
+  }
+}
+
+// iTunes से हिंदी और पंजाबी 30-सेकंड प्रीव्यू लाना
+async function loadItunesShorts() {
+  if (!shortsFeed) return;
+  shortsFeed.innerHTML = `<p class="search-hint">हिंदी और पंजाबी 30s प्रीव्यू लोड हो रहे हैं...</p>`;
+
+  try {
+    const [hindiRes, punjabiRes] = await Promise.all([
+      fetch("https://itunes.apple.com/search?term=hindi+bollywood+hits&entity=song&limit=15&country=IN"),
+      fetch("https://itunes.apple.com/search?term=punjabi+hits&entity=song&limit=15&country=IN")
+    ]);
+
+    const hindiData = await hindiRes.json();
+    const punjabiData = await punjabiRes.json();
+    const combined = [...(hindiData.results || []), ...(punjabiData.results || [])];
+
+    // सिर्फ़ चालू previewUrl वाले गाने रखें और क्रम बदलें
+    const validTracks = combined
+      .filter((t) => t.previewUrl)
+      .sort(() => Math.random() - 0.5);
+
+    if (validTracks.length === 0) {
+      shortsFeed.innerHTML = `<p class="search-hint">अभी कोई प्रीव्यू नहीं मिला। बाद में कोशिश करें।</p>`;
+      return;
+    }
+
+    shortsFeed.innerHTML = "";
+    validTracks.forEach((t) => {
+      const highResCover = (t.artworkUrl100 || "logo.png").replace("100x100", "600x600");
+      const card = document.createElement("div");
+      card.className = "short-card";
+      card.innerHTML = `
+        <img class="short-bg" src="${highResCover}" alt="" onerror="this.onerror=null; this.src='logo.png';" />
+        <div class="short-content">
+          <span class="short-badge">30s Preview</span>
+          <img class="short-cover" src="${highResCover}" alt="${t.trackName}" loading="lazy" onerror="this.onerror=null; this.src='logo.png';" />
+          <div>
+            <div class="short-title">${t.trackName}</div>
+            <div class="short-artist">${t.artistName}</div>
+          </div>
+          <button class="short-play-btn" aria-label="Play 30s preview">▶</button>
+        </div>
+      `;
+
+      const btn = card.querySelector(".short-play-btn");
+      btn.addEventListener("click", () => {
+        // अगर वही गाना चल रहा है तो रोकें
+        if (activeShortBtn === btn && !shortsAudio.paused) {
+          stopShortsAudio();
+          return;
+        }
+
+        // मुख्य Audius/रेडियो प्लेयर को रोकें ताकि दो आवाज़ें न टकराएँ
+        if (typeof audio !== "undefined" && !audio.paused) {
+          audio.pause();
+          if (typeof playPauseBtn !== "undefined") playPauseBtn.textContent = "▶";
+        }
+
+        stopShortsAudio();
+        shortsAudio.src = t.previewUrl;
+        activeShortBtn = btn;
+        btn.textContent = "⏸";
+
+        shortsAudio.play().catch(() => {
+          btn.textContent = "▶";
+          activeShortBtn = null;
+        });
+      });
+
+      shortsFeed.appendChild(card);
+    });
+
+    shortsLoaded = true;
+  } catch (err) {
+    console.error("iTunes Shorts Error:", err);
+    shortsFeed.innerHTML = `<p class="search-hint">प्रीव्यू लोड करने में दिक़्क़त आई।</p>`;
+  }
+}
+
+shortsAudio.addEventListener("ended", stopShortsAudio);
+
+// Shorts, Home और Search टैब के बीच सही स्विचिंग
+navItems.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tab = btn.dataset.tab;
+    if (tab === "shorts") {
+      if (filterBar) filterBar.style.display = "none";
+      if (quickGrid) quickGrid.style.display = "none";
+      if (searchView) searchView.style.display = "none";
+      if (shortsView) shortsView.style.display = "block";
+      if (typeof audio !== "undefined" && !audio.paused) {
+        audio.pause();
+        if (typeof playPauseBtn !== "undefined") playPauseBtn.textContent = "▶";
+      }
+      if (!shortsLoaded) loadItunesShorts();
+    } else if (tab === "home" || tab === "search") {
+      if (shortsView) shortsView.style.display = "none";
+      stopShortsAudio();
+    }
+  });
+});
+
 
