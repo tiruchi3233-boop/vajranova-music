@@ -239,14 +239,51 @@ searchBtn.addEventListener("click", searchAudius);
 searchInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") searchAudius();
 });
-// --- Shorts टैब: iTunes 30-Second Preview API ---
+// --- Shorts टैब: Infinite Scroll + Auto-Play + Live Timer (No Hard Limit) ---
 const shortsView = document.getElementById("shortsView");
 const shortsFeed = document.getElementById("shortsFeed");
+const miniPlayerEl = document.getElementById("miniPlayer");
 const shortsAudio = new Audio();
 let activeShortBtn = null;
+let activeShortCard = null;
 let shortsLoaded = false;
+let isLoadingShorts = false;
+let shortsUnlocked = false;
+const seenPreviewUrls = new Set();
 
-// Shorts के सभी ऑडियो रोकने का फ़ंक्शन
+const itunesQueries = [
+  "hindi bollywood hits",
+  "punjabi hits",
+  "hindi romantic songs",
+  "arijit singh",
+  "90s hindi songs",
+  "diljit dosanjh",
+  "hindi lofi songs",
+  "indian indie music",
+  "sidhu moose wala",
+  "hindi party songs",
+  "shreya ghoshal",
+  "haryanvi hits"
+];
+let queryIndex = 0;
+
+function formatShortTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function resetCardTimer(card) {
+  if (!card) return;
+  const fill = card.querySelector(".short-progress-fill");
+  const cur = card.querySelector(".short-current");
+  const dur = card.querySelector(".short-duration");
+  if (fill) fill.style.width = "0%";
+  if (cur) cur.textContent = "0:00";
+  if (dur) dur.textContent = "0:00";
+}
+
 function stopShortsAudio() {
   shortsAudio.pause();
   if (activeShortBtn) {
@@ -255,87 +292,168 @@ function stopShortsAudio() {
   }
 }
 
-// iTunes से हिंदी और पंजाबी 30-सेकंड प्रीव्यू लाना
-async function loadItunesShorts() {
-  if (!shortsFeed) return;
-  shortsFeed.innerHTML = `<p class="search-hint">हिंदी और पंजाबी 30s प्रीव्यू लोड हो रहे हैं...</p>`;
+function playShortCard(card) {
+  const btn = card.querySelector(".short-play-btn");
+  const url = card.dataset.preview;
+  if (!url) return;
+
+  if (typeof audio !== "undefined" && !audio.paused) {
+    audio.pause();
+    if (typeof playPauseBtn !== "undefined") playPauseBtn.textContent = "▶";
+  }
+
+  if (activeShortCard && activeShortCard !== card) {
+    resetCardTimer(activeShortCard);
+  }
+
+  stopShortsAudio();
+  shortsAudio.src = url;
+  activeShortBtn = btn;
+  activeShortCard = card;
+  if (btn) btn.textContent = "⏸";
+
+  shortsAudio.play().catch(() => {
+    if (btn) btn.textContent = "▶";
+    activeShortBtn = null;
+  });
+}
+
+shortsAudio.addEventListener("loadedmetadata", () => {
+  if (!activeShortCard) return;
+  const dur = activeShortCard.querySelector(".short-duration");
+  if (dur) dur.textContent = formatShortTime(shortsAudio.duration);
+});
+
+shortsAudio.addEventListener("timeupdate", () => {
+  if (!activeShortCard) return;
+  const cur = activeShortCard.querySelector(".short-current");
+  const dur = activeShortCard.querySelector(".short-duration");
+  const fill = activeShortCard.querySelector(".short-progress-fill");
+
+  if (cur) cur.textContent = formatShortTime(shortsAudio.currentTime);
+  if (dur && shortsAudio.duration) {
+    dur.textContent = formatShortTime(shortsAudio.duration);
+  }
+  if (fill && shortsAudio.duration) {
+    fill.style.width = `${(shortsAudio.currentTime / shortsAudio.duration) * 100}%`;
+  }
+});
+
+shortsAudio.addEventListener("ended", () => {
+  stopShortsAudio();
+  resetCardTimer(activeShortCard);
+});
+
+const shortObserver = new IntersectionObserver(
+  (entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting && entry.intersectionRatio >= 0.7) {
+        const card = entry.target;
+        const url = card.dataset.preview;
+
+        const allCards = shortsFeed.querySelectorAll(".short-card");
+        const currentIdx = Array.from(allCards).indexOf(card);
+        if (currentIdx >= allCards.length - 3) {
+          loadMoreItunesShorts();
+        }
+
+        if (shortsUnlocked && url && shortsAudio.src !== url) {
+          playShortCard(card);
+        }
+      }
+    });
+  },
+  {
+    root: shortsView,
+    threshold: 0.7
+  }
+);
+
+async function loadMoreItunesShorts() {
+  if (!shortsFeed || isLoadingShorts) return;
+  if (queryIndex >= itunesQueries.length) queryIndex = 0;
+  isLoadingShorts = true;
+
+  const isFirstLoad = !shortsLoaded;
+  if (isFirstLoad) {
+    shortsFeed.innerHTML = `<p class="search-hint">नए प्रीव्यू लोड हो रहे हैं...</p>`;
+  }
 
   try {
-    const [hindiRes, punjabiRes] = await Promise.all([
-      fetch("https://itunes.apple.com/search?term=hindi+bollywood+hits&entity=song&limit=15&country=IN"),
-      fetch("https://itunes.apple.com/search?term=punjabi+hits&entity=song&limit=15&country=IN")
+    const q1 = itunesQueries[queryIndex % itunesQueries.length];
+    const q2 = itunesQueries[(queryIndex + 1) % itunesQueries.length];
+    queryIndex += 2;
+
+    const [res1, res2] = await Promise.all([
+      fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q1)}&entity=song&limit=25&country=IN`),
+      fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q2)}&entity=song&limit=25&country=IN`)
     ]);
 
-    const hindiData = await hindiRes.json();
-    const punjabiData = await punjabiRes.json();
-    const combined = [...(hindiData.results || []), ...(punjabiData.results || [])];
+    const data1 = await res1.json();
+    const data2 = await res2.json();
+    const combined = [...(data1.results || []), ...(data2.results || [])];
 
-    // सिर्फ़ चालू previewUrl वाले गाने रखें और क्रम बदलें
-    const validTracks = combined
-      .filter((t) => t.previewUrl)
+    const newTracks = combined
+      .filter((t) => t.previewUrl && !seenPreviewUrls.has(t.previewUrl))
       .sort(() => Math.random() - 0.5);
 
-    if (validTracks.length === 0) {
-      shortsFeed.innerHTML = `<p class="search-hint">अभी कोई प्रीव्यू नहीं मिला। बाद में कोशिश करें।</p>`;
-      return;
-    }
+    newTracks.forEach((t) => seenPreviewUrls.add(t.previewUrl));
 
-    shortsFeed.innerHTML = "";
-    validTracks.forEach((t) => {
+    if (isFirstLoad) shortsFeed.innerHTML = "";
+    if (newTracks.length === 0) return;
+
+    newTracks.forEach((t) => {
       const highResCover = (t.artworkUrl100 || "logo.png").replace("100x100", "600x600");
       const card = document.createElement("div");
       card.className = "short-card";
+      card.dataset.preview = t.previewUrl;
       card.innerHTML = `
         <img class="short-bg" src="${highResCover}" alt="" onerror="this.onerror=null; this.src='logo.png';" />
         <div class="short-content">
-          <span class="short-badge">30s Preview</span>
+          <span class="short-badge">API Preview</span>
           <img class="short-cover" src="${highResCover}" alt="${t.trackName}" loading="lazy" onerror="this.onerror=null; this.src='logo.png';" />
           <div>
             <div class="short-title">${t.trackName}</div>
             <div class="short-artist">${t.artistName}</div>
           </div>
-          <button class="short-play-btn" aria-label="Play 30s preview">▶</button>
+          <button class="short-play-btn" aria-label="Play preview">▶</button>
+          <div class="short-progress-wrap">
+            <div class="short-progress-bar">
+              <div class="short-progress-fill"></div>
+            </div>
+            <div class="short-time-row">
+              <span class="short-current">0:00</span>
+              <span class="short-duration">0:00</span>
+            </div>
+          </div>
         </div>
       `;
 
       const btn = card.querySelector(".short-play-btn");
       btn.addEventListener("click", () => {
-        // अगर वही गाना चल रहा है तो रोकें
+        shortsUnlocked = true;
         if (activeShortBtn === btn && !shortsAudio.paused) {
           stopShortsAudio();
           return;
         }
-
-        // मुख्य Audius/रेडियो प्लेयर को रोकें ताकि दो आवाज़ें न टकराएँ
-        if (typeof audio !== "undefined" && !audio.paused) {
-          audio.pause();
-          if (typeof playPauseBtn !== "undefined") playPauseBtn.textContent = "▶";
-        }
-
-        stopShortsAudio();
-        shortsAudio.src = t.previewUrl;
-        activeShortBtn = btn;
-        btn.textContent = "⏸";
-
-        shortsAudio.play().catch(() => {
-          btn.textContent = "▶";
-          activeShortBtn = null;
-        });
+        playShortCard(card);
       });
 
       shortsFeed.appendChild(card);
+      shortObserver.observe(card);
     });
 
     shortsLoaded = true;
   } catch (err) {
     console.error("iTunes Shorts Error:", err);
-    shortsFeed.innerHTML = `<p class="search-hint">प्रीव्यू लोड करने में दिक़्क़त आई।</p>`;
+    if (isFirstLoad) {
+      shortsFeed.innerHTML = `<p class="search-hint">प्रीव्यू लोड करने में दिक़्क़त आई।</p>`;
+    }
+  } finally {
+    isLoadingShorts = false;
   }
 }
 
-shortsAudio.addEventListener("ended", stopShortsAudio);
-
-// Shorts, Home और Search टैब के बीच सही स्विचिंग
 navItems.forEach((btn) => {
   btn.addEventListener("click", () => {
     const tab = btn.dataset.tab;
@@ -344,16 +462,16 @@ navItems.forEach((btn) => {
       if (quickGrid) quickGrid.style.display = "none";
       if (searchView) searchView.style.display = "none";
       if (shortsView) shortsView.style.display = "block";
+      if (miniPlayerEl) miniPlayerEl.style.display = "none";
       if (typeof audio !== "undefined" && !audio.paused) {
         audio.pause();
         if (typeof playPauseBtn !== "undefined") playPauseBtn.textContent = "▶";
       }
-      if (!shortsLoaded) loadItunesShorts();
+      if (!shortsLoaded) loadMoreItunesShorts();
     } else if (tab === "home" || tab === "search") {
       if (shortsView) shortsView.style.display = "none";
+      if (miniPlayerEl) miniPlayerEl.style.display = "block";
       stopShortsAudio();
     }
   });
 });
-
-
