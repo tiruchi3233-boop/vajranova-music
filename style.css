@@ -523,4 +523,43 @@ body {
   display: grid;
   place-items: center;
 }
+/* Shorts पर नीचे वाला मिनी-प्लेयर छुपने के बाद ज़्यादा जगह देना */
+.shorts-view {
+  height: calc(100vh - 125px) !important;
+}
+
+.short-card {
+  height: calc(100vh - 140px) !important;
+  flex-shrink: 0;
+}
+
+/* Shorts कार्ड के नीचे प्रोग्रेस बार और चलते हुए सेकंड */
+.short-progress-wrap {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.short-progress-bar {
+  width: 100%;
+  height: 4px;
+  background-color: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.short-progress-fill {
+  width: 0%;
+  height: 100%;
+  background-color: #1ed760;
+  transition: width 0.1s linear;
+}
+
+.short-time-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: #d0d0d8;
+  margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
 
