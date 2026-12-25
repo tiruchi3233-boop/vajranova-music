@@ -54,7 +54,7 @@ async function loadAudiusTrending() {
       audiusHost = hostData.data[0];
     }
 
-    const res = await fetch(`${audiusHost}/v1/tracks/trending?app_name=vajranova_music&limit=10`);
+    const res = await fetch(`${audiusHost}/v1/tracks/trending?app_name=vajranova_music&limit=30`);
     const json = await res.json();
 
     tracks = (json.data || []).map((t) => ({
