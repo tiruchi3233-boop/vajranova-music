@@ -83,7 +83,7 @@ async function loadAudiusTrending() {
 function renderQuickCards() {
   if (!quickGrid) return;
   quickGrid.innerHTML = "";
-  tracks.slice(0, 6).forEach((t, idx) => {
+  tracks.forEach((t, idx) => {
     const card = document.createElement("div");
     card.className = "quick-card";
     card.innerHTML = `
